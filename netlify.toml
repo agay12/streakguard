@@ -1,0 +1,10 @@
+# StreakGuard on Netlify.
+# Static app at the root; the sync function lives in netlify/functions
+# (Netlify's default) and the database schema in netlify/database/migrations.
+# The @netlify/database dependency in package.json is what triggers
+# Netlify Database provisioning on deploy.
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"

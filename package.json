@@ -1,0 +1,1 @@
+{"dependencies":{"@netlify/database":"latest"},"description":"StreakGuard — daily check-in streak tracker with optional anonymous cloud backup via Netlify Database.","name":"streakguard","private":true,"type":"module","version":"1.1.0"}

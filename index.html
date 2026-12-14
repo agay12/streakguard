@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreakGuard — Daily Check-in Tracker</title>
+<meta name="description" content="Track daily check-in streaks across all your quest, testnet and airdrop sites. Local-first, with optional anonymous cloud backup via Netlify Database. Never lose a streak again.">
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232d; --border:#2a323d;
+    --text:#e8edf2; --muted:#9aa7b4; --accent:#a3e635; --accent-dark:#1a2b05;
+    --warn:#fbbf24; --danger:#f87171; --ok:#34d399; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5;padding:20px 16px 60px}
+  .wrap{max-width:920px;margin:0 auto}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}
+  .logo{font-size:28px}
+  h1{font-size:26px;letter-spacing:-.5px}
+  h1 span{color:var(--accent)}
+  .tagline{color:var(--muted);margin-bottom:20px;font-size:15px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px;text-align:center}
+  .stat b{display:block;font-size:24px}
+  .stat small{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+  .stat.warn b{color:var(--warn)} .stat.ok b{color:var(--ok)}
+  .progress{height:10px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-bottom:20px;border:1px solid var(--border)}
+  .progress div{height:100%;background:var(--accent);width:0;transition:width .4s}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center}
+  .toolbar .spacer{flex:1}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);padding:8px 14px;font-size:14px}
+  button:hover{border-color:var(--muted)}
+  button.primary{background:var(--accent);color:var(--accent-dark);border-color:var(--accent);font-weight:700}
+  button.primary:hover{filter:brightness(1.08)}
+  button.danger:hover{border-color:var(--danger);color:var(--danger)}
+  button.small{padding:5px 10px;font-size:13px}
+  button.active-filter{border-color:var(--accent);color:var(--accent)}
+  form.site-form{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px;display:none}
+  form.site-form.open{display:block}
+  form.site-form h2{font-size:16px;margin-bottom:12px}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .fields .full{grid-column:1/-1}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  input[type=text],input[type=url]{width:100%;font:inherit;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:9px 12px}
+  input:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .form-actions{display:flex;gap:8px;margin-top:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:8px}
+  .card.at-risk{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
+  .card.done{opacity:.82}
+  .card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .card h3{font-size:17px;word-break:break-word}
+  .badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;white-space:nowrap;text-transform:uppercase;letter-spacing:.5px}
+  .badge.done{background:#064e3b;color:var(--ok)}
+  .badge.risk{background:#451a03;color:var(--warn)}
+  .badge.pending{background:var(--panel2);color:var(--muted)}
+  .badge.broken{background:#450a0a;color:var(--danger)}
+  .note{color:var(--muted);font-size:13px;word-break:break-word}
+  .streak-row{display:flex;gap:16px;font-size:14px}
+  .streak-row b{font-size:19px}
+  .streak-row small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  .dots{display:flex;gap:5px;align-items:center}
+  .dot{width:14px;height:14px;border-radius:50%;background:var(--panel2);border:1px solid var(--border)}
+  .dot.hit{background:var(--accent);border-color:var(--accent)}
+  .dot.today{outline:2px solid var(--muted);outline-offset:1px}
+  .dots small{color:var(--muted);font-size:11px;margin-left:4px}
+  .card-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+  .card-actions .checkin{flex:1}
+  .empty{text-align:center;color:var(--muted);padding:48px 16px;border:1px dashed var(--border);border-radius:var(--radius)}
+  .empty p{margin-bottom:14px}
+  .msg{display:none;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14px}
+  .msg.show{display:block}
+  .msg.error{background:#450a0a;color:#fecaca;border:1px solid var(--danger)}
+  .msg.success{background:#064e3b;color:#a7f3d0;border:1px solid var(--ok)}
+  .sync{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:20px}
+  .sync h2{font-size:16px;margin-bottom:6px}
+  .sync p{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .sync .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .sync .row:last-child{margin-bottom:0}
+  .sync input[type=text]{flex:1;min-width:220px;text-transform:uppercase}
+  .sync-status{font-size:13px;color:var(--muted)}
+  .sync-status.ok{color:var(--ok)} .sync-status.error{color:var(--danger)}
+  .sync-code{display:none;background:var(--bg);border:1px dashed var(--warn);border-radius:10px;padding:12px;margin-bottom:10px;word-break:break-all}
+  .sync-code.show{display:block}
+  .sync-code b{font-size:17px;letter-spacing:1px;color:var(--warn)}
+  .sync-code small{display:block;color:var(--muted);margin-top:4px}
+  button:disabled{opacity:.55;cursor:wait}
+  footer{color:var(--muted);font-size:13px;text-align:center;margin-top:32px}
+  @media(max-width:640px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .fields{grid-template-columns:1fr}
+    h1{font-size:22px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">🛡️</div>
+    <h1>Streak<span>Guard</span></h1>
+  </header>
+  <p class="tagline">Every daily check-in, one screen. See what is done, what is pending, and which streak dies tonight if you skip it.</p>
+
+  <div class="stats">
+    <div class="stat"><b id="stat-total">0</b><small>Sites</small></div>
+    <div class="stat ok"><b id="stat-done">0</b><small>Done today</small></div>
+    <div class="stat warn"><b id="stat-risk">0</b><small>Streaks at risk</small></div>
+    <div class="stat"><b id="stat-best">0</b><small>Best streak</small></div>
+  </div>
+  <div class="progress" title="Today's progress"><div id="progress-bar"></div></div>
+
+  <div class="msg" id="msg" role="status"></div>
+
+  <div class="toolbar">
+    <button class="primary" id="btn-add">+ Add site</button>
+    <button data-filter="all" class="filter-btn active-filter">All</button>
+    <button data-filter="pending" class="filter-btn">Pending today</button>
+    <button data-filter="risk" class="filter-btn">At risk</button>
+    <div class="spacer"></div>
+    <button id="btn-export">Export JSON</button>
+    <button id="btn-import">Import JSON</button>
+    <input type="file" id="file-import" accept="application/json,.json" hidden>
+  </div>
+
+  <form class="site-form" id="site-form">
+    <h2 id="form-title">Add a check-in site</h2>
+    <div class="fields">
+      <div>
+        <label for="f-name">Name *</label>
+        <input type="text" id="f-name" placeholder="e.g. Daily Quest Hub" maxlength="80" required>
+      </div>
+      <div>
+        <label for="f-url">Check-in page URL</label>
+        <input type="url" id="f-url" placeholder="https://example.com/checkin">
+      </div>
+      <div class="full">
+        <label for="f-note">Note (reward, reset time, anything)</label>
+        <input type="text" id="f-note" placeholder="e.g. +50 points a day, resets at midnight UTC" maxlength="160">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="primary" id="form-submit">Add site</button>
+      <button type="button" id="form-cancel">Cancel</button>
+    </div>
+  </form>
+
+  <main id="list"></main>
+
+  <section class="sync" aria-labelledby="sync-title">
+    <h2 id="sync-title">☁️ Cloud backup (Netlify Database)</h2>
+    <p>Optional and anonymous, no account. Your list still lives in this browser first and works fully offline.
+    A cloud backup lets you restore it on another device with a recovery code. Anyone who has your code can
+    restore (and overwrite) that backup, so keep it somewhere safe, like a password manager. The server only
+    stores a SHA-256 hash of the code, never the code itself. This is not end-to-end encrypted: the backup
+    data itself is stored as plain JSON in the database.</p>
+    <div class="sync-code" id="sync-code-box">
+      <b id="sync-code-text"></b>
+      <small>Save this recovery code now. It is shown here once; this browser remembers it for "Back up now",
+      but if you clear browser data without saving it, the cloud backup cannot be recovered.</small>
+    </div>
+    <div class="row">
+      <button class="primary" id="btn-sync-create">Create recovery code &amp; back up</button>
+      <button id="btn-sync-backup">Back up now</button>
+      <span class="sync-status" id="sync-status">Cloud backup not set up on this device yet.</span>
+    </div>
+    <div class="row">
+      <input type="text" id="sync-code-input" placeholder="SG-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
+             autocomplete="off" spellcheck="false" aria-label="Recovery code">
+      <button id="btn-sync-restore">Restore from cloud</button>
+    </div>
+  </section>
+
+  <footer>Your data lives in this browser (localStorage) and works offline. Optional cloud backup syncs it
+  anonymously through Netlify Database with a recovery code, no account needed. You can also export a JSON
+  backup any time.<br>StreakGuard v1.1 (Netlify edition)</footer>
+</div>
+
+<script>
+"use strict";
+/* Core streak logic drafted with an AI coding assistant, reviewed and tested locally. */
+
+// Use local calendar fields, never UTC.
+function todayKey(date = new Date()) {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+}
+
+function addDays(key, n) {
+  const parts = key.split("-").map(Number);
+  const date = new Date(0);
+  // Local noon avoids most daylight-saving transitions.
+  date.setHours(12, 0, 0, 0);
+  date.setFullYear(parts[0], parts[1] - 1, parts[2]);
+  date.setDate(date.getDate() + n);
+  return todayKey(date);
+}
+
+function computeStreak(checkins, today) {
+  today = today || todayKey();
+  const dates = Array.from(new Set(checkins)).sort();
+  const checked = new Set(dates);
+  const checkedToday = checked.has(today);
+  const yesterday = addDays(today, -1);
+
+  let best = 0, run = 0, previous = null;
+  for (const key of dates) {
+    run = (previous !== null && addDays(previous, 1) === key) ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = key;
+  }
+
+  // An unchecked today preserves yesterday's streak, but it is at risk.
+  let current = 0;
+  let cursor = checkedToday ? today : yesterday;
+  while (checked.has(cursor)) {
+    current++;
+    cursor = addDays(cursor, -1);
+  }
+
+  return {
+    current: current,
+    best: best,
+    lastCheckin: dates.length ? dates[dates.length - 1] : null,
+    checkedToday: checkedToday,
+    atRisk: current > 0 && !checkedToday,
+    broken: current === 0 && dates.some(function (key) { return key < today; })
+  };
+}
+
+function validateImport(data) {
+  if (!Array.isArray(data)) {
+    throw new Error("Import must be an array of sites.");
+  }
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const validId = function (id) {
+    return (typeof id === "string" && id.trim() !== "") ||
+           (typeof id === "number" && Number.isFinite(id));
+  };
+  const reserved = new Set(
+    data.filter(function (s) { return s && validId(s.id); })
+        .map(function (s) { return s.id; })
+  );
+  const used = new Set();
+  let nextId = 1;
+
+  return data.map(function (site, index) {
+    if (!site || typeof site !== "object" || Array.isArray(site)) {
+      throw new Error("Site " + (index + 1) + " must be an object.");
+    }
+    if (typeof site.name !== "string" || !site.name.trim()) {
+      throw new Error("Site " + (index + 1) + " must have a non-empty name.");
+    }
+    let id = site.id;
+    if (!validId(id) || used.has(id)) {
+      do { id = "site-" + (nextId++); } while (reserved.has(id) || used.has(id));
+    }
+    used.add(id);
+    return {
+      id: id,
+      name: site.name.trim(),
+      url: typeof site.url === "string" ? site.url : "",
+      note: typeof site.note === "string" ? site.note : "",
+      checkins: Array.from(new Set(
+        (Array.isArray(site.checkins) ? site.checkins : [])
+          .filter(function (key) { return typeof key === "string" && datePattern.test(key); })
+      )).sort()
+    };
+  });
+}
+
+/* ---------- App state ---------- */
+const STORAGE_KEY = "streakguard-sites-v1";
+let sites = load();
+let filter = "all";
+let editingId = null;
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    return validateImport(JSON.parse(raw));
+  } catch (e) {
+    return [];
+  }
+}
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sites));
+}
+function newId() {
+  return "site-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function safeUrl(url) {
+  const u = (url || "").trim();
+  if (!u) return "";
+  if (/^https?:\/\//i.test(u)) return u;
+  return "https://" + u;
+}
+function showMsg(text, kind) {
+  const el = document.getElementById("msg");
+  el.textContent = text;
+  el.className = "msg show " + kind;
+  clearTimeout(showMsg._t);
+  showMsg._t = setTimeout(function () { el.className = "msg"; }, 4500);
+}
+
+/* ---------- Rendering ---------- */
+function statusOf(st) {
+  if (st.checkedToday) return {cls: "done", label: "Done today"};
+  if (st.atRisk) return {cls: "risk", label: "At risk tonight"};
+  if (st.broken) return {cls: "broken", label: "Streak broken"};
+  return {cls: "pending", label: "Pending"};
+}
+function urgency(st) {
+  if (st.atRisk) return 0;          // dies tonight: first
+  if (!st.checkedToday) return 1;   // pending
+  return 2;                          // done: last
+}
+function last7Dots(site, today) {
+  const set = new Set(site.checkins);
+  let html = '<div class="dots" title="Last 7 days">';
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(today, -i);
+    const cls = "dot" + (set.has(key) ? " hit" : "") + (i === 0 ? " today" : "");
+    html += '<span class="' + cls + '" title="' + key + '"></span>';
+  }
+  return html + "<small>last 7 days</small></div>";
+}
+
+function render() {
+  const today = todayKey();
+  const enriched = sites.map(function (site) {
+    return {site: site, st: computeStreak(site.checkins, today)};
+  });
+
+  document.getElementById("stat-total").textContent = sites.length;
+  document.getElementById("stat-done").textContent =
+    enriched.filter(function (e) { return e.st.checkedToday; }).length;
+  document.getElementById("stat-risk").textContent =
+    enriched.filter(function (e) { return e.st.atRisk; }).length;
+  document.getElementById("stat-best").textContent =
+    enriched.reduce(function (m, e) { return Math.max(m, e.st.best); }, 0);
+  const doneCount = enriched.filter(function (e) { return e.st.checkedToday; }).length;
+  document.getElementById("progress-bar").style.width =
+    (sites.length ? Math.round(doneCount / sites.length * 100) : 0) + "%";
+
+  const list = document.getElementById("list");
+  if (!sites.length) {
+    list.innerHTML =
+      '<div class="empty"><p>No sites yet. Add your first daily check-in, ' +
+      'or load a few samples to see how it works.</p>' +
+      '<button class="primary" id="btn-sample">Load sample sites</button></div>';
+    document.getElementById("btn-sample").addEventListener("click", loadSamples);
+    return;
+  }
+
+  let visible = enriched.slice().sort(function (a, b) {
+    return urgency(a.st) - urgency(b.st) || b.st.current - a.st.current ||
+           a.site.name.localeCompare(b.site.name);
+  });
+  if (filter === "pending") visible = visible.filter(function (e) { return !e.st.checkedToday; });
+  if (filter === "risk") visible = visible.filter(function (e) { return e.st.atRisk; });
+
+  if (!visible.length) {
+    list.innerHTML = '<div class="empty"><p>Nothing here. ' +
+      (filter === "risk" ? "No streak is at risk right now. Nice." : "Everything is checked in for today. 🎉") +
+      "</p></div>";
+    return;
+  }
+
+  list.innerHTML = '<div class="cards">' + visible.map(function (e) {
+    const site = e.site, st = e.st, status = statusOf(st);
+    const url = safeUrl(site.url);
+    const last = st.lastCheckin
+      ? (st.checkedToday ? "today" : st.lastCheckin)
+      : "never";
+    return '<article class="card' + (st.atRisk ? " at-risk" : "") + (st.checkedToday ? " done" : "") + '">' +
+      '<div class="card-top"><h3>' + escapeHtml(site.name) + '</h3>' +
+      '<span class="badge ' + status.cls + '">' + status.label + "</span></div>" +
+      (site.note ? '<p class="note">' + escapeHtml(site.note) + "</p>" : "") +
+      '<div class="streak-row">' +
+        "<div><b>🔥 " + st.current + "</b><small>day streak</small></div>" +
+        "<div><b>" + st.best + "</b><small>best</small></div>" +
+        "<div><b style=\"font-size:14px\">" + escapeHtml(last) + "</b><small>last check-in</small></div>" +
+      "</div>" +
+      last7Dots(site, today) +
+      '<div class="card-actions">' +
+        (st.checkedToday
+          ? '<button class="checkin" data-action="undo" data-id="' + escapeHtml(site.id) + '">✓ Done — undo</button>'
+          : '<button class="checkin primary" data-action="checkin" data-id="' + escapeHtml(site.id) + '">Check in today</button>') +
+        (url ? '<button data-action="open" data-id="' + escapeHtml(site.id) + '">Open ↗</button>' : "") +
+        '<button class="small" data-action="edit" data-id="' + escapeHtml(site.id) + '">Edit</button>' +
+        '<button class="small danger" data-action="delete" data-id="' + escapeHtml(site.id) + '">Delete</button>' +
+      "</div></article>";
+  }).join("") + "</div>";
+}
+
+function loadSamples() {
+  const today = todayKey();
+  sites = [
+    {id: newId(), name: "Daily Quest Hub", url: "", note: "Sample — edit me. +50 points a day.",
+     checkins: [addDays(today, -2), addDays(today, -1)]},
+    {id: newId(), name: "Testnet Faucet", url: "", note: "Sample — streak already safe today.",
+     checkins: [addDays(today, -4), addDays(today, -3), addDays(today, -2), addDays(today, -1), today]},
+    {id: newId(), name: "Points Dashboard", url: "", note: "Sample — this streak broke, start again.",
+     checkins: [addDays(today, -9), addDays(today, -8), addDays(today, -7)]}
+  ];
+  save(); render();
+  showMsg("Sample sites loaded. Edit or delete them, then add your real ones.", "success");
+}
+
+/* ---------- Actions ---------- */
+function findSite(id) {
+  return sites.find(function (s) { return String(s.id) === String(id); });
+}
+document.getElementById("list").addEventListener("click", function (ev) {
+  const btn = ev.target.closest("button[data-action]");
+  if (!btn) return;
+  const site = findSite(btn.dataset.id);
+  if (!site) return;
+  const today = todayKey();
+
+  if (btn.dataset.action === "checkin") {
+    if (!site.checkins.includes(today)) site.checkins.push(today);
+    site.checkins.sort();
+    save(); render();
+    const st = computeStreak(site.checkins, today);
+    showMsg("Checked in: " + site.name + " — " + st.current + " day streak. 🔥", "success");
+  } else if (btn.dataset.action === "undo") {
+    site.checkins = site.checkins.filter(function (k) { return k !== today; });
+    save(); render();
+  } else if (btn.dataset.action === "open") {
+    window.open(safeUrl(site.url), "_blank", "noopener");
+  } else if (btn.dataset.action === "edit") {
+    editingId = site.id;
+    document.getElementById("form-title").textContent = "Edit site";
+    document.getElementById("form-submit").textContent = "Save changes";
+    document.getElementById("f-name").value = site.name;
+    document.getElementById("f-url").value = site.url;
+    document.getElementById("f-note").value = site.note;
+    document.getElementById("site-form").classList.add("open");
+    document.getElementById("f-name").focus();
+  } else if (btn.dataset.action === "delete") {
+    if (confirm('Delete "' + site.name + '" and its whole streak history?')) {
+      sites = sites.filter(function (s) { return s !== site; });
+      save(); render();
+      showMsg("Deleted " + site.name + ".", "success");
+    }
+  }
+});
+
+const form = document.getElementById("site-form");
+document.getElementById("btn-add").addEventListener("click", function () {
+  editingId = null;
+  form.reset();
+  document.getElementById("form-title").textContent = "Add a check-in site";
+  document.getElementById("form-submit").textContent = "Add site";
+  form.classList.add("open");
+  document.getElementById("f-name").focus();
+});
+document.getElementById("form-cancel").addEventListener("click", function () {
+  form.classList.remove("open");
+  editingId = null;
+});
+form.addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const name = document.getElementById("f-name").value.trim();
+  if (!name) return;
+  const url = document.getElementById("f-url").value.trim();
+  const note = document.getElementById("f-note").value.trim();
+  if (editingId !== null) {
+    const site = findSite(editingId);
+    if (site) { site.name = name; site.url = url; site.note = note; }
+    showMsg("Saved " + name + ".", "success");
+  } else {
+    sites.push({id: newId(), name: name, url: url, note: note, checkins: []});
+    showMsg("Added " + name + ". Check in today to start the streak.", "success");
+  }
+  editingId = null;
+  form.reset();
+  form.classList.remove("open");
+  save(); render();
+});
+
+document.querySelectorAll(".filter-btn").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    filter = btn.dataset.filter;
+    document.querySelectorAll(".filter-btn").forEach(function (b) {
+      b.classList.toggle("active-filter", b === btn);
+    });
+    render();
+  });
+});
+
+/* ---------- Export / import ---------- */
+document.getElementById("btn-export").addEventListener("click", function () {
+  const blob = new Blob([JSON.stringify(sites, null, 2)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "streakguard-backup-" + todayKey() + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showMsg("Backup exported (" + sites.length + " sites).", "success");
+});
+const fileInput = document.getElementById("file-import");
+document.getElementById("btn-import").addEventListener("click", function () { fileInput.click(); });
+fileInput.addEventListener("change", function () {
+  const file = fileInput.files[0];
+  fileInput.value = "";
+  if (!file) return;
+  file.text().then(function (text) {
+    let imported;
+    try {
+      imported = validateImport(JSON.parse(text));
+    } catch (e) {
+      showMsg("Import failed: " + e.message, "error");
+      return;
+    }
+    if (sites.length && !confirm("Replace your current " + sites.length +
+        " sites with " + imported.length + " imported sites?")) return;
+    sites = imported;
+    save(); render();
+    showMsg("Imported " + imported.length + " sites.", "success");
+  }).catch(function () {
+    showMsg("Import failed: could not read that file.", "error");
+  });
+});
+
+/* ---------- Cloud backup (Netlify Database via /.netlify/functions/sync) ----------
+   Local-first: localStorage stays the source of truth, sync is optional.
+   The recovery code is generated in the browser; the server only ever
+   receives it over HTTPS and stores its SHA-256 hash, never the code. */
+const SYNC_CODE_KEY = "streakguard-sync-code-v1";
+const SYNC_ENDPOINT = "/.netlify/functions/sync";
+const CODE_PATTERN = /^SG-[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){4}$/;
+
+function generateRecoveryCode() {
+  // Crockford base32 (no I, L, O, U): 25 chars = 125 bits of entropy.
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const bytes = new Uint8Array(25);
+  crypto.getRandomValues(bytes);
+  let chars = "";
+  for (const b of bytes) chars += alphabet[b % 32];
+  return "SG-" + chars.match(/.{5}/g).join("-");
+}
+function normalizeCode(raw) {
+  return String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+}
+function setSyncStatus(text, kind) {
+  const el = document.getElementById("sync-status");
+  el.textContent = text;
+  el.className = "sync-status" + (kind ? " " + kind : "");
+}
+function setSyncBusy(busy) {
+  ["btn-sync-create", "btn-sync-backup", "btn-sync-restore"].forEach(function (id) {
+    document.getElementById(id).disabled = busy;
+  });
+}
+function syncRequest(payload) {
+  return fetch(SYNC_ENDPOINT, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  }).then(function (res) {
+    return res.json().catch(function () { return {}; }).then(function (body) {
+      if (!res.ok || !body.ok) {
+        throw new Error(body.error || ("Sync failed (HTTP " + res.status + ")."));
+      }
+      return body;
+    });
+  });
+}
+function cloudBackup(code) {
+  setSyncBusy(true);
+  setSyncStatus("Backing up to Netlify Database…");
+  return syncRequest({action: "backup", code: code, data: sites})
+    .then(function (body) {
+      localStorage.setItem(SYNC_CODE_KEY, code);
+      setSyncStatus("Backed up " + sites.length + " sites to the cloud" +
+        (body.updatedAt ? " at " + new Date(body.updatedAt).toLocaleString() : "") + ". ✓", "ok");
+      showMsg("Cloud backup saved (" + sites.length + " sites).", "success");
+    })
+    .catch(function (e) {
+      setSyncStatus("Backup failed: " + e.message + " Your local list is untouched.", "error");
+    })
+    .finally(function () { setSyncBusy(false); });
+}
+
+document.getElementById("btn-sync-create").addEventListener("click", function () {
+  const existing = localStorage.getItem(SYNC_CODE_KEY);
+  if (existing && !confirm("This device already has a recovery code. Creating a new one " +
+      "starts a separate cloud backup and this device will forget the old code. Continue?")) return;
+  const code = generateRecoveryCode();
+  document.getElementById("sync-code-text").textContent = code;
+  document.getElementById("sync-code-box").classList.add("show");
+  cloudBackup(code);
+});
+document.getElementById("btn-sync-backup").addEventListener("click", function () {
+  const code = localStorage.getItem(SYNC_CODE_KEY);
+  if (!code) {
+    setSyncStatus("No recovery code on this device yet. Create one first, or restore with an existing code.", "error");
+    return;
+  }
+  cloudBackup(code);
+});
+document.getElementById("btn-sync-restore").addEventListener("click", function () {
+  const code = normalizeCode(document.getElementById("sync-code-input").value);
+  if (!CODE_PATTERN.test(code)) {
+    setSyncStatus("That does not look like a recovery code (SG-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX).", "error");
+    return;
+  }
+  setSyncBusy(true);
+  setSyncStatus("Restoring from Netlify Database…");
+  syncRequest({action: "restore", code: code})
+    .then(function (body) {
+      const restored = validateImport(body.data);
+      if (sites.length && !confirm("Replace your current " + sites.length +
+          " sites with " + restored.length + " sites from the cloud backup?")) {
+        setSyncStatus("Restore cancelled. Your local list is unchanged.");
+        return;
+      }
+      sites = restored;
+      save(); render();
+      localStorage.setItem(SYNC_CODE_KEY, code);
+      document.getElementById("sync-code-input").value = "";
+      setSyncStatus("Restored " + restored.length + " sites from the cloud" +
+        (body.updatedAt ? " (backup from " + new Date(body.updatedAt).toLocaleString() + ")" : "") +
+        ". This device now uses that recovery code for backups. ✓", "ok");
+      showMsg("Restored " + restored.length + " sites from cloud backup.", "success");
+    })
+    .catch(function (e) {
+      setSyncStatus("Restore failed: " + e.message + " Your local list is untouched.", "error");
+    })
+    .finally(function () { setSyncBusy(false); });
+});
+if (localStorage.getItem(SYNC_CODE_KEY)) {
+  setSyncStatus("Cloud backup is set up on this device. Use \"Back up now\" after changes.", "ok");
+}
+
+render();
+</script>
+</body>
+</html>
